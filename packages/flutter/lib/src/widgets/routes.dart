@@ -1158,11 +1158,11 @@ class _ModalScopeState<T> extends State<_ModalScope<T>> {
     if (!(widget.route.navigator?.userGestureInProgress ?? false)) {
       return false;
     }
-    // The revealed route is current as soon as the back gesture pops, while the
-    // gesture flag stays set until the popped route finishes sliding away.
+    // The gesture flag stays set until the released route finishes sliding. A route
+    // that became current meanwhile, or that slides on its own, is not being dragged.
     return !(ModalRoute.interactiveWhilePopGestureSettles &&
         widget.route.isCurrent &&
-        ((widget.route.animation?.isCompleted ?? false) ||
+        (widget.route._becameCurrentDuringPopGesture ||
             (widget.route.controller?.isAnimating ?? false)));
   }
 
@@ -1292,6 +1292,23 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
   ///
   /// Defaults to false.
   static bool interactiveWhilePopGestureSettles = false;
+
+  // Cleared when the gesture ends; no new back gesture can start before that.
+  bool _becameCurrentDuringPopGesture = false;
+
+  void _trackCurrentDuringPopGesture() {
+    final ValueNotifier<bool>? gesture = navigator?.userGestureInProgressNotifier;
+    if (gesture == null || !gesture.value || _becameCurrentDuringPopGesture) {
+      return;
+    }
+    _becameCurrentDuringPopGesture = true;
+    void clear() {
+      _becameCurrentDuringPopGesture = false;
+      gesture.removeListener(clear);
+    }
+
+    gesture.addListener(clear);
+  }
 
   /// The filter to add to the barrier.
   ///
@@ -1708,6 +1725,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
 
   @override
   TickerFuture didPush() {
+    _trackCurrentDuringPopGesture();
     if (_scopeKey.currentState != null && navigator!.widget.requestFocus) {
       navigator!.focusNode.enclosingScope?.setFirstFocus(_scopeKey.currentState!.focusScopeNode);
     }
@@ -2225,6 +2243,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
 
   @override
   void didPopNext(Route<dynamic> nextRoute) {
+    _trackCurrentDuringPopGesture();
     if (nextRoute is ModalRoute<T> &&
         canTransitionTo(nextRoute) &&
         nextRoute.delegatedTransition != delegatedTransition) {

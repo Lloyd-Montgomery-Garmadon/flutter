@@ -293,9 +293,14 @@ void main() {
       // While the finger is down no route takes taps.
       await tester.tapAt(const Offset(100, 100), pointer: 7);
       await tester.tapAt(const Offset(780, 100), pointer: 8);
+      // Not even when it is held at the starting edge.
+      await gesture.moveTo(const Offset(0, 300));
+      await tester.pump();
+      await tester.tapAt(const Offset(400, 100), pointer: 9);
       expect(homeTaps, 0);
       expect(pageTaps, 0);
 
+      await gesture.moveTo(const Offset(545, 300));
       await gesture.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
