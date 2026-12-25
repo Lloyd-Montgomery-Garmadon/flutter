@@ -1152,8 +1152,18 @@ class _ModalScopeState<T> extends State<_ModalScope<T>> {
   }
 
   bool get _shouldIgnoreFocusRequest {
-    return widget.route.animation?.status == AnimationStatus.reverse ||
-        (widget.route.navigator?.userGestureInProgress ?? false);
+    if (widget.route.animation?.status == AnimationStatus.reverse) {
+      return true;
+    }
+    if (!(widget.route.navigator?.userGestureInProgress ?? false)) {
+      return false;
+    }
+    // The revealed route is current as soon as the back gesture pops, while the
+    // gesture flag stays set until the popped route finishes sliding away.
+    return !(ModalRoute.interactiveWhilePopGestureSettles &&
+        widget.route.isCurrent &&
+        ((widget.route.animation?.isCompleted ?? false) ||
+            (widget.route.controller?.isAnimating ?? false)));
   }
 
   bool get _shouldRequestFocus {
@@ -1272,6 +1282,16 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
     this.traversalEdgeBehavior,
     this.directionalTraversalEdgeBehavior,
   });
+
+  /// Whether the current route accepts pointer events and focus while a back
+  /// gesture that has already been released is still animating.
+  ///
+  /// By default every route ignores input until that animation ends, so a tap
+  /// made right after swiping back is lost. Set this once, before the first
+  /// route is built.
+  ///
+  /// Defaults to false.
+  static bool interactiveWhilePopGestureSettles = false;
 
   /// The filter to add to the barrier.
   ///

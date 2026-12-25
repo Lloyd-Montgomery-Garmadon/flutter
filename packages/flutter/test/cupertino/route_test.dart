@@ -262,6 +262,54 @@ void main() {
     );
   });
 
+  for (final interactive in <bool>[false, true]) {
+    testWidgets('Tap on the revealed route while the back swipe settles, interactive: $interactive', (
+      WidgetTester tester,
+    ) async {
+      ModalRoute.interactiveWhilePopGestureSettles = interactive;
+      addTearDown(() => ModalRoute.interactiveWhilePopGestureSettles = false);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      var homeTaps = 0;
+      var pageTaps = 0;
+      await tester.pumpWidget(
+        CupertinoApp(
+          navigatorKey: navigatorKey,
+          home: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => homeTaps++),
+        ),
+      );
+      navigatorKey.currentState!.push<void>(
+        CupertinoPageRoute<void>(
+          builder: (BuildContext context) =>
+              GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => pageTaps++),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final TestGesture gesture = await tester.startGesture(const Offset(5, 300));
+      // The first move only starts the drag.
+      await gesture.moveBy(const Offset(40, 0));
+      await gesture.moveBy(const Offset(500, 0));
+      await tester.pump();
+      // While the finger is down no route takes taps.
+      await tester.tapAt(const Offset(100, 100), pointer: 7);
+      await tester.tapAt(const Offset(780, 100), pointer: 8);
+      expect(homeTaps, 0);
+      expect(pageTaps, 0);
+
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(navigatorKey.currentState!.userGestureInProgress, isTrue);
+      await tester.tapAt(const Offset(100, 100));
+      expect(homeTaps, interactive ? 1 : 0);
+
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(100, 100));
+      expect(homeTaps, interactive ? 2 : 1);
+      expect(pageTaps, 0);
+    });
+  }
+
   testWidgets('Back swipe dismiss interrupted by route push', (WidgetTester tester) async {
     // Regression test for https://github.com/flutter/flutter/issues/28728
     final GlobalKey scaffoldKey = GlobalKey();
